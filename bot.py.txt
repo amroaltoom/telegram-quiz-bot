@@ -1,0 +1,207 @@
+# ---------------------------
+# تثبيت المكتبات
+# ---------------------------
+# لا تكتب هذا في bot.py عند رفعه لـ Railway، يستخدم فقط في Colab:
+# !pip install -U python-telegram-bot==20.7 nest_asyncio pandas fpdf openpyxl
+
+# ---------------------------
+# استيراد المكتبات
+# ---------------------------
+import asyncio
+import nest_asyncio
+import random
+import pandas as pd
+from fpdf import FPDF
+from datetime import datetime
+from telegram import Update
+from telegram.ext import ApplicationBuilder, CommandHandler, MessageHandler, ContextTypes, filters
+import os
+
+nest_asyncio.apply()
+
+# ---------------------------
+# Token البوت (من Environment Variable)
+# ---------------------------
+TOKEN = os.getenv("TOKEN")
+
+# ---------------------------
+# قائمة الأسئلة كاملة
+# ---------------------------
+questions = [
+    {"q": "ما هو الاسم الكامل للاختصار (CFR) الذي يمثل القمة في الهرم التشريعي لقوانين السلامة الفيدرالية الأمريكية؟",
+     "options": ["Certified Federal Regulations", "Code of Financial Reports", "Code of Federal Regulations", "Construction and Fire Resources"],
+     "answer": 3},
+    {"q": "أي من الكودات التالية يختص بتشريعات ومعايير السلامة الخاصة بمواقع البناء والحفريات؟",
+     "options": ["CFR 29:1910", "CFR 29:1950", "CFR 29:1926", "CFR 29:1791"],
+     "answer": 3},
+    {"q": "ما هو الكود الذي يغطي معظم مجالات العمل مثل المصانع والمستشفيات؟",
+     "options": ["Part 1926", "Part 1950", "Part 1910", "Part 1970"],
+     "answer": 3},
+    {"q": "ما هي طبيعة الدورات المقدمة خارج الولايات المتحدة والمعتمدة على منهج الأوشا؟",
+     "options": ["برامج حكومية إلزامية", "شهادات تصدر من OSHA", "دورات توعوية بمعايير الأوشا", "دورات NSC فقط"],
+     "answer": 3},
+    {"q": "ما الغرض الأساسي من وضع أرقام الطوارئ على خوذة السلامة؟",
+     "options": ["تحديد مالك الخوذة", "مطابقة المواصفات", "سهولة الوصول للأرقام وقت الذعر", "إثبات التدريب"],
+     "answer": 3},
+    {"q": "ما الفائدة القانونية من توقيع العامل على سجل الحضور (Induction Log)؟",
+     "options": ["تحسين الإنتاجية", "تحديد مواعيد العمل", "إثبات تلقي التعليمات وحماية الشركة", "تحديد طبيعة العمل"],
+     "answer": 3},
+    {"q": "متى بدأت إدارة الأوشا فعليًا بتطبيق المعايير؟",
+     "options": ["1970", "1971", "2005", "1910"],
+     "answer": 2},
+    {"q": "تقع قوانين الأوشا ضمن أي Title في CFR؟",
+     "options": ["Title 18", "Title 29", "Title 50", "Title 10"],
+     "answer": 2},
+    {"q": "ما الذي يميز المرض المهني عن الحادث؟",
+     "options": ["حدث مفاجئ", "نتيجة تعرض طويل الأمد", "تكلفة مباشرة", "لا يؤدي للوفاة"],
+     "answer": 2},
+    {"q": "وفق ILO، يموت عامل حول العالم كل:",
+     "options": ["دقيقة", "ساعة", "15 ثانية", "40 ثانية"],
+     "answer": 3},
+    {"q": "ما المرجع العالمي الأساسي لمعايير مكافحة الحرائق؟",
+     "options": ["ANSI", "CGA", "NFPA", "ILO"],
+     "answer": 3},
+    {"q": "ما المنظمة المرجعية لتخزين أسطوانات الغازات المضغوطة؟",
+     "options": ["NFPA", "CGA", "ANSI", "OSHA Academy"],
+     "answer": 2},
+    {"q": "ما مثال التكاليف غير المباشرة في نظرية جبل الجليد؟",
+     "options": ["العلاج الطبي", "إصلاح المعدات", "الغرامات وتوقف الإنتاج", "تعويض العامل"],
+     "answer": 3},
+    {"q": "كيف يجب إقناع الإدارة بالإنفاق على السلامة؟",
+     "options": ["عبء مالي", "استثمار", "شرط مؤجل", "بند اختياري"],
+     "answer": 2},
+    {"q": "ما القاعدة الذهبية في General Duty Clause؟",
+     "options": ["درجة حرارة ثابتة", "بيئة عمل آمنة", "مساحة محددة", "بطاقة DOL"],
+     "answer": 2},
+    {"q": "ما العلاقة بين الراحة الحرارية والإنتاجية؟",
+     "options": ["عكسية", "لا علاقة", "طردية", "تعتمد على الرطوبة"],
+     "answer": 3},
+    {"q": "ماذا يمثل الحرف Q في QHSE؟",
+     "options": ["Quantity", "Question", "Quality", "Quiet"],
+     "answer": 3},
+    {"q": "لماذا تُدمج الجودة مع HSE في الشركات؟",
+     "options": ["أهداف منفصلة", "أولوية الجودة", "تقاطع الأهداف وتحقيق الكفاءة", "لا علاقة"],
+     "answer": 3},
+    {"q": "ما الدور الأهم لمسؤول السلامة في ثقافة سلامة متدنية؟",
+     "options": ["تحرير المخالفات", "تغيير قناعات الإدارة العليا", "صيانة المعدات", "تنظيم الإجازات"],
+     "answer": 2},
+    {"q": "ما المنهجية التي تتدرج كأحزمة الكاراتيه؟",
+     "options": ["5S", "Kaizen", "Six Sigma", "QHSE"],
+     "answer": 3},
+]
+
+# ---------------------------
+# ملف حفظ النتائج
+# ---------------------------
+results_file = "results.xlsx"
+
+# ---------------------------
+# دوال البوت
+# ---------------------------
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    context.user_data.clear()
+    context.user_data["score"] = 0
+    context.user_data["questions_order"] = random.sample(range(len(questions)), len(questions))
+    context.user_data["index"] = 0
+    context.user_data["answered"] = set()  # منع الرجوع للأسئلة
+    await send_question(update, context)
+
+async def send_question(update, context):
+    idx = context.user_data["index"]
+    if idx >= len(questions):
+        await finish_quiz(update, context)
+        return
+
+    q_idx = context.user_data["questions_order"][idx]
+    q = questions[q_idx]
+    context.user_data["current_q"] = q_idx
+
+    options_text = "\n".join([f"{i+1}- {opt}" for i, opt in enumerate(q["options"])])
+    await update.effective_message.reply_text(
+        f"⏱️ لديك 60 ثانية للإجابة:\n\n{q['q']}\n\n{options_text}\n\nأرسل رقم الإجابة (1-4)"
+    )
+
+    asyncio.create_task(question_timer(update, context, idx))
+
+async def question_timer(update, context, idx):
+    await asyncio.sleep(60)
+    if context.user_data["index"] == idx:
+        await update.effective_message.reply_text("⏰ انتهى الوقت للسؤال الحالي")
+        context.user_data["index"] += 1
+        await send_question(update, context)
+
+async def handle_answer(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    idx = context.user_data["index"]
+    if idx >= len(questions):
+        return
+
+    q_idx = context.user_data["questions_order"][idx]
+    if q_idx in context.user_data["answered"]:
+        await update.message.reply_text("❌ لقد أجبت على هذا السؤال بالفعل. لا يمكن العودة.")
+        return
+
+    text = update.message.text.strip()
+    if not text.isdigit() or int(text) < 1 or int(text) > 4:
+        await update.message.reply_text("❌ الرجاء إرسال رقم صحيح (1-4)")
+        return
+
+    choice = int(text)
+    correct = questions[q_idx]["answer"]
+
+    if choice == correct:
+        context.user_data["score"] += 1
+        await update.message.reply_text("✅ إجابة صحيحة")
+    else:
+        await update.message.reply_text(f"❌ إجابة خاطئة. الإجابة الصحيحة: {correct}")
+
+    context.user_data["answered"].add(q_idx)
+    context.user_data["index"] += 1
+    await send_question(update, context)
+
+async def finish_quiz(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    score = context.user_data["score"]
+    total = len(questions)
+    await update.effective_message.reply_text(f"🏆 انتهى الاختبار\nدرجتك: {score}/{total}")
+
+    user_name = update.effective_user.full_name
+    df = pd.DataFrame([[user_name, score, total, datetime.now().strftime("%Y-%m-%d %H:%M:%S")]],
+                      columns=["Name","Score","Total","Date"])
+    try:
+        existing = pd.read_excel(results_file)
+        df = pd.concat([existing, df], ignore_index=True)
+    except FileNotFoundError:
+        pass
+    df.to_excel(results_file, index=False)
+
+    checklist_pdf(user_name, context.user_data)
+    certificate_pdf(user_name, score, total)
+
+def checklist_pdf(name, user_data):
+    pdf = FPDF()
+    pdf.add_page()
+    pdf.set_font("Arial", "B", 16)
+    pdf.cell(0, 10, f"Checklist - {name}", ln=True)
+    pdf.set_font("Arial", "", 12)
+    for idx, q_idx in enumerate(user_data["questions_order"], start=1):
+        q = questions[q_idx]
+        pdf.cell(0, 10, f"{idx}. {q['q']}", ln=True)
+    pdf.output(f"{name}_checklist.pdf")
+
+def certificate_pdf(name, score, total):
+    pdf = FPDF()
+    pdf.add_page()
+    pdf.set_font("Arial", "B", 20)
+    pdf.cell(0, 20, "Certificate of Completion", ln=True, align="C")
+    pdf.set_font("Arial", "", 16)
+    pdf.ln(20)
+    pdf.multi_cell(0, 10, f"This certifies that {name} has completed the interactive test with a score of {score}/{total}.", align="C")
+    pdf.output(f"{name}_certificate.pdf")
+
+# ---------------------------
+# تشغيل البوت
+# ---------------------------
+app = ApplicationBuilder().token(TOKEN).build()
+app.add_handler(CommandHandler("start", start))
+app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_answer))
+
+app.run_polling()
